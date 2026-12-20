@@ -213,6 +213,7 @@ struct SettingsView: View {
         Section {
             Toggle("Girişte otomatik başlat", isOn: $prefs.launchesAtLogin)
             Toggle("Menü çubuğunda simge göster", isOn: $prefs.menuBarIcon)
+            Toggle("Ada her zaman görünsün", isOn: $prefs.alwaysVisible)
             Toggle("Tam ekran uygulamalarda gizle", isOn: $prefs.hideInFullScreen)
         }
         Section {

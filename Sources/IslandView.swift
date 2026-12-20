@@ -31,6 +31,7 @@ struct IslandView: View {
             .overlay(alignment: .top) { details }
             .overlay(alignment: .topLeading) { artwork }
             .overlay(alignment: .topTrailing) { accessory }
+            .overlay(alignment: .topTrailing) { idleMark }
             .overlay(alignment: .top) { airPods }
             .overlay(alignment: .top) { header }
             .overlay(alignment: .top) { shelfCompact }
@@ -75,6 +76,22 @@ struct IslandView: View {
         .opacity(model.isShowingMusic ? 1 : 0)
         .offset(x: isExpanded ? -34 : -14,
                 y: isExpanded ? model.notch.height + 28 : (metrics.size.height - BarsView.size.height) / 2)
+        .allowsHitTesting(false)
+    }
+
+    /// Müzik yokken ada açık kaldığında sağ tarafta duran sade uygulama işareti.
+    private var idleMark: some View {
+        HStack(alignment: .center, spacing: 2.5) {
+            ForEach([CGFloat(8), 13, 10], id: \.self) { height in
+                Capsule()
+                    .fill(.white.opacity(0.55))
+                    .frame(width: 2.5, height: height)
+            }
+        }
+        .frame(height: 14)
+        .offset(x: -16, y: (metrics.size.height - 14) / 2)
+        .opacity(model.phase == .compact && music.state == nil ? 1 : 0)
+        .animation(Motion.hover, value: music.state == nil)
         .allowsHitTesting(false)
     }
 

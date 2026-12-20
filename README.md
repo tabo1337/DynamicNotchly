@@ -5,7 +5,7 @@
 # DynamicNotchly
 
 macOS çentiği için Dynamic Island deneyimi.<br>
-Müzik çalarken, AirPods bağlanınca, dosya sürüklerken ve indirme yaparken görünür; işi bitince çentiğin içinde kaybolur.
+Müzik çalarken, AirPods bağlanınca, dosya sürüklerken ve indirme yaparken genişler; içerik yokken de çentikte ince bir ada olarak kalır.
 
 <img src="docs/music.gif" width="820" alt="Müzik başlayınca ada çentikten açılıyor, imleç üzerine gelince büyüyüp oynatma düğmelerini gösteriyor">
 
@@ -13,7 +13,7 @@ Müzik çalarken, AirPods bağlanınca, dosya sürüklerken ve indirme yaparken 
 
 ## Genel Bakış
 
-DynamicNotchly, macOS'un çentikli MacBook ekranlarındaki boşluğu işlevsel bir bildirim ve kontrol alanına dönüştürür. Ayrı bir pencere ya da sürekli görünen bir katman oluşturmaz; yalnızca gösterilecek bir içerik olduğunda çentiğin etrafında belirir.
+DynamicNotchly, macOS'un çentikli MacBook ekranlarındaki boşluğu işlevsel bir bildirim ve kontrol alanına dönüştürür. Ada varsayılan olarak her zaman görünür kalır; içerik yokken sade bir işaret gösterir, müzik veya başka bir içerik başladığında genişler. İstenirse Genel ayarlarından tamamen gizlenebilir.
 
 Bu depo, uygulamanın SwiftUI/AppKit kaynak kodunu, yerel derleme betiklerini ve uygulama simgesini içerir.
 
@@ -72,6 +72,10 @@ Tarayıcıdan tek tıkla indirme için aşağıdaki satırı yer imi olarak ekle
 javascript:location.href='dynamicnotchly://download?url='+encodeURIComponent(location.href)
 ```
 
+### Her Zaman Görünür
+
+Ada, gösterilecek içerik olmadığında da çentikte kalabilir. Bu mod varsayılan olarak açıktır ve Genel ayarlarından kapatılabilir. Boş adaya tıklandığında ayarlar açılır; müzik, raf veya indirme içeriği varsa ilgili görünüm açılır.
+
 ### Özelleştirme
 
 Boyut, renk, kenar çizgisi, gölge, arka plan ışıması, animasyon karakteri ve hızı ayarlanabilir. Değişiklikler kaydedilmeden doğrudan adaya yansır.
@@ -129,7 +133,7 @@ Adaya sağ tıklayıp **Ayarlar…** seçeneğini kullanın veya uygulamayı yen
 | İndirici | Varsayılan tür ve kalite, kayıt klasörü, biten indirmeyi rafa ekleme, `⌃⌥D` kısayolu, tarayıcı çerezleri, yt-dlp/ffmpeg/deno kurulumu |
 | Görünüm | Genişlik ve yükseklik, kenar çizgisi, gölge, animasyon karakteri ve hızı |
 | Etkileşim | Üzerine gelince veya tıklayınca büyüme, bekleme süresi, kaydırarak parça değiştirme, dokunsal titreşim |
-| Genel | Girişte başlatma, menü çubuğu simgesi, tam ekranda gizleme, sıfırlama |
+| Genel | Girişte başlatma, menü çubuğu simgesi, ada her zaman görünsün, tam ekranda gizleme, sıfırlama |
 
 ## Nasıl Çalışır?
 
@@ -141,6 +145,7 @@ Adaya sağ tıklayıp **Ayarlar…** seçeneğini kullanın veya uygulamayı yen
 | Dosya algılama | Sürükleme panosu yalnızca imleç çentiğe yakınken okunur; ek izin gerekmez. |
 | Animasyon | Boyut, köşe ve içerik aynı yay (spring) hareketine bağlıdır. "Hareketi azalt" ayarına uyar. |
 | Performans | Ses çubukları Core Animation'da çalışır; ada küçükken işlemci kullanımı düşüktür. |
+| Görünürlük | Ada varsayılan olarak açık kalır; tam ekran gizleme veya "Ada her zaman görünsün" ayarı kapatıldığında yalnızca içerik olduğunda görünür. |
 | İndirme | yt-dlp ayrı bir süreç olarak çalışır ve ilerleme satır satır okunur. İndirici kullanılmadıkça arka planda işlem başlatılmaz. |
 
 ## Gizlilik

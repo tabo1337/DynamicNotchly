@@ -8,6 +8,8 @@ final class Preferences: ObservableObject {
     // Genel
     @Stored("menuBarIcon") var menuBarIcon = false
     @Stored("hideInFullScreen") var hideInFullScreen = false
+    /// Müzik ya da başka bir içerik yokken de ada çentikte görünür kalsın.
+    @Stored("alwaysVisible") var alwaysVisible = true
 
     // Görünüm
     @Stored("extraWidth") var extraWidth = 0.0

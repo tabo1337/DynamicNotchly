@@ -132,7 +132,11 @@ final class IslandController {
     /// Gösterilecek müzik yokken adanın hâli.
     private var idlePhase: IslandPhase {
         if isAllowed, downloads.isAnnouncing { return .downloadCompact }
-        return isAllowed && prefs.shelfEnabled && prefs.shelfIcon && !(shelf.items.isEmpty && shelf.pending.isEmpty) ? .shelfCompact : .hidden
+        if isAllowed && prefs.shelfEnabled && prefs.shelfIcon && !(shelf.items.isEmpty && shelf.pending.isEmpty) {
+            return .shelfCompact
+        }
+        // Kullanıcı isterse ada boşken de çentikte kalır; aksi hâlde tamamen gizlenir.
+        return isAllowed && prefs.alwaysVisible ? .compact : .hidden
     }
 
     private func refresh() {
@@ -413,7 +417,7 @@ final class IslandController {
 
         // Menü çubuğuna giderken üstünden geçmek adayı açmasın.
         expandTask?.cancel()
-        if prefs.expandTrigger == .hover {
+        if prefs.expandTrigger == .hover, canExpand {
             expandTask = Task {
                 try? await Task.sleep(for: .seconds(prefs.hoverDelay))
                 guard !Task.isCancelled else { return }
@@ -436,10 +440,26 @@ final class IslandController {
         }
     }
 
+    /// Açılacak bir içerik var mı? Boş adada yalnızca tıklama ayarları açar.
+    private var canExpand: Bool {
+        (prefs.shelfEnabled && !shelf.items.isEmpty) || music.state != nil
+            || model.hasDownloads || downloads.activeCount > 0
+    }
+
     /// Rafta dosya varsa önce raf açılır; müziğe soldaki düğmeyle geçilir.
     private func expand() {
         switch model.phase {
-        case .compact: open(prefs.shelfEnabled && !shelf.items.isEmpty ? .shelf : .expanded)
+        case .compact:
+            if prefs.shelfEnabled && !shelf.items.isEmpty {
+                open(.shelf)
+            } else if music.state != nil {
+                open(.expanded)
+            } else if model.hasDownloads || downloads.activeCount > 0 {
+                open(.downloads)
+            } else {
+                // Boş adada açılacak bir içerik yok; ayarları açmak en anlamlı davranış.
+                AppDelegate.shared.showSettings()
+            }
         case .shelfCompact: open(.shelf)
         case .downloadCompact: open(.downloads)
         default: break
