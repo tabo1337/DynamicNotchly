@@ -147,6 +147,8 @@ final class IslandController {
         let phase = presenting ?? model.phase
         if phase == .shelf, prefs.shelfEnabled { return }
         if phase == .downloads { return }
+        // Boş adada açılan geniş görünüm, imleç ayrılana kadar açık kalsın.
+        if phase == .expanded, !canShowMusic { return }
 
         if canShowMusic {
             if music.isPlaying {
@@ -417,7 +419,7 @@ final class IslandController {
 
         // Menü çubuğuna giderken üstünden geçmek adayı açmasın.
         expandTask?.cancel()
-        if prefs.expandTrigger == .hover, canExpand {
+        if prefs.expandTrigger == .hover {
             expandTask = Task {
                 try? await Task.sleep(for: .seconds(prefs.hoverDelay))
                 guard !Task.isCancelled else { return }
@@ -440,12 +442,6 @@ final class IslandController {
         }
     }
 
-    /// Açılacak bir içerik var mı? Boş adada yalnızca tıklama ayarları açar.
-    private var canExpand: Bool {
-        (prefs.shelfEnabled && !shelf.items.isEmpty) || music.state != nil
-            || model.hasDownloads || downloads.activeCount > 0
-    }
-
     /// Rafta dosya varsa önce raf açılır; müziğe soldaki düğmeyle geçilir.
     private func expand() {
         switch model.phase {
@@ -457,8 +453,7 @@ final class IslandController {
             } else if model.hasDownloads || downloads.activeCount > 0 {
                 open(.downloads)
             } else {
-                // Boş adada açılacak bir içerik yok; ayarları açmak en anlamlı davranış.
-                AppDelegate.shared.showSettings()
+                open(.expanded)
             }
         case .shelfCompact: open(.shelf)
         case .downloadCompact: open(.downloads)

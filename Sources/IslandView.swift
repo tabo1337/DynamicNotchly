@@ -29,6 +29,7 @@ struct IslandView: View {
         Color.black
             .overlay { glow }
             .overlay(alignment: .top) { details }
+            .overlay(alignment: .top) { idleDetails }
             .overlay(alignment: .topLeading) { artwork }
             .overlay(alignment: .topTrailing) { accessory }
             .overlay(alignment: .topTrailing) { idleMark }
@@ -102,7 +103,39 @@ struct IslandView: View {
             .frame(width: model.expandedWidth(prefs))
             .fixedSize()
             .offset(x: model.swipeOffset)
-            .modifier(Reveal(isVisible: isExpanded))
+            .modifier(Reveal(isVisible: isExpanded && music.state != nil))
+    }
+
+    /// Müzik yokken ada büyütüldüğünde gösterilen sade karşılama ve kısayollar.
+    private var idleDetails: some View {
+        VStack(spacing: 10) {
+            HStack(alignment: .center, spacing: 3) {
+                ForEach([CGFloat(9), 16, 12], id: \.self) { height in
+                    Capsule()
+                        .fill(.white.opacity(0.8))
+                        .frame(width: 3, height: height)
+                }
+            }
+            Text("DynamicNotchly")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+            Text("Müzik çalmıyor")
+                .font(.system(size: 12))
+                .foregroundStyle(.white.opacity(0.5))
+            HStack(spacing: 8) {
+                IdleAction(symbol: "arrow.down.circle", title: "Bağlantıdan İndir") {
+                    DownloadManager.shared.showInput()
+                }
+                IdleAction(symbol: "gearshape", title: "Ayarlar") {
+                    AppDelegate.shared.showSettings()
+                }
+            }
+            .padding(.top, 2)
+        }
+        .padding(.top, model.notch.height + 18)
+        .frame(width: model.expandedWidth(prefs))
+        .fixedSize()
+        .modifier(Reveal(isVisible: isExpanded && music.state == nil))
     }
 
     private var airPods: some View {
@@ -404,6 +437,28 @@ private struct ProgressRow: View {
                         withAnimation(Motion.hover) { dragFraction = nil }
                     })
         }
+    }
+}
+
+private struct IdleAction: View {
+    var symbol: String
+    var title: String
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                Text(title)
+            }
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.white.opacity(0.85))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(.white.opacity(0.1)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 

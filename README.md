@@ -74,7 +74,7 @@ javascript:location.href='dynamicnotchly://download?url='+encodeURIComponent(loc
 
 ### Her Zaman Görünür
 
-Ada, gösterilecek içerik olmadığında da çentikte kalabilir. Bu mod varsayılan olarak açıktır ve Genel ayarlarından kapatılabilir. Boş adaya tıklandığında ayarlar açılır; müzik, raf veya indirme içeriği varsa ilgili görünüm açılır.
+Ada, gösterilecek içerik olmadığında da çentikte kalabilir. Bu mod varsayılan olarak açıktır ve Genel ayarlarından kapatılabilir. Boş adanın üzerine gelindiğinde veya adaya tıklandığında hızlı işlemler görünümü açılır; buradan bağlantıdan indirme veya ayarlar başlatılabilir. Müzik, raf ya da indirme içeriği varsa ilgili görünüm açılır.
 
 ### Özelleştirme
 
