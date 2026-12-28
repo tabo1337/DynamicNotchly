@@ -22,8 +22,9 @@ Bu depo, uygulamanın SwiftUI/AppKit kaynak kodunu, yerel derleme betiklerini ve
 ### Müzik
 
 - Spotify ve Apple Music çalmaya başladığında albüm kapağı ve hareketli ses çubukları gösterilir.
+- Çentiğin iki yanında sürekli açık kalan görünüm varsayılan olarak yalnızca Spotify ve YouTube çalarken çıkar. TikTok, Instagram ve diğer sesler çalarken ada çentiğe çekilir, üzerine gelince açılır. Her kaynak Müzik ayarlarından ayrı ayrı açılıp kapatılabilir.
 - Tarayıcılardaki YouTube videoları, QuickTime, Podcast'ler ve diğer sistem medya kaynakları da desteklenir.
-- İmleci adanın üzerine getirince parça bilgisi, ilerleme çubuğu ve oynatma düğmeleri açılır.
+- İmleci adanın üzerine getirince parça bilgisi, ilerleme çubuğu, oynatma düğmeleri ve Mac'in ses düzeyi çubuğu açılır.
 - İmleç adanın üzerindeyken iki parmakla sola kaydırmak sonraki parçaya, sağa kaydırmak önceki parçaya geçer.
 - Vurgu rengi albüm kapağından alınabilir veya sabit bir renk seçilebilir.
 
@@ -60,7 +61,7 @@ YouTube, Instagram, X, TikTok ve [yt-dlp'nin desteklediği diğer sitelerdeki](h
 - Giriş gerektiren Instagram ve X gönderileri için tarayıcı çerezleri kullanılabilir.
 - Spotify parça, albüm, çalma listesi ve sanatçı bağlantıları desteklenir. Parça bilgisi Spotify'ın herkese açık embed sayfasından alınır; ses, YouTube'da eşleşen kayıttan indirilir. DRM korumalı içerik çözülmez; albüm ve çalma listeleri parçalara ayrılır.
 
-İndirme işlemini [yt-dlp](https://github.com/yt-dlp/yt-dlp) yapar. Sistemde kurulu değilse ilk kullanımda resmî sürüm uygulamanın kendi klasörüne indirilir ve güncel tutulur. En yüksek kalite, MP3 ve WAV dönüşümü için ffmpeg; YouTube indirmeleri için deno gerekir. İkisi de Ayarlar > İndirici bölümünden Homebrew ile kurulabilir:
+İndirme işlemini [yt-dlp](https://github.com/yt-dlp/yt-dlp) yapar. Sistemde kurulu değilse ilk kullanımda resmî sürüm uygulamanın kendi klasörüne indirilir, SHA-256 özetiyle doğrulanır ve güncel tutulur. En yüksek kalite, MP3 ve WAV dönüşümü için ffmpeg; YouTube indirmeleri için deno gerekir. İkisi de Ayarlar > İndirici bölümünden Homebrew ile kurulabilir:
 
 ```bash
 brew install ffmpeg deno
@@ -74,7 +75,7 @@ javascript:location.href='dynamicnotchly://download?url='+encodeURIComponent(loc
 
 ### Her Zaman Görünür
 
-Ada, gösterilecek içerik olmadığında da çentikte kalabilir. Bu mod varsayılan olarak açıktır ve Genel ayarlarından kapatılabilir. Boş adanın üzerine gelindiğinde veya adaya tıklandığında hızlı işlemler görünümü açılır; buradan bağlantıdan indirme veya ayarlar başlatılabilir. Müzik, raf ya da indirme içeriği varsa ilgili görünüm açılır.
+Ada, gösterilecek içerik olmadığında da çentikte kalabilir. Bu mod varsayılan olarak açıktır ve Genel ayarlarından kapatılabilir. Boş adanın üzerine gelindiğinde veya adaya tıklandığında hızlı işlemler görünümü açılır; buradan bağlantıdan indirme veya ayarlar başlatılabilir. Müzik, raf ya da indirme içeriği varsa ilgili görünüm açılır. Yanlarda gösterilmeyen bir ses varken ada bu mod açıkken de çentiğe çekilir.
 
 ### Özelleştirme
 
@@ -109,7 +110,7 @@ mv DynamicNotchly.app /Applications/
 open /Applications/DynamicNotchly.app
 ```
 
-İlk açılışta macOS, Spotify veya Apple Music'i kontrol etmek için izin isteyebilir. Oynatma düğmeleri ve ileri sarma bu izne bağlıdır.
+İlk açılışta macOS, Spotify veya Apple Music'i kontrol etmek için izin isteyebilir. Oynatma düğmeleri ve ileri sarma bu izne bağlıdır. Tarayıcıda bir şey çalarken istenen Safari ya da Chrome izni, çalanın YouTube olup olmadığını sekme başlıklarından anlamak içindir.
 
 `build.sh` bu Mac'e özel bir imza sertifikası oluşturur ve sertifikayı `~/Library/Keychains/DynamicNotchly-Signing.keychain-db` anahtar zincirinde saklar. Uygulama her derlemede aynı sertifikayla imzalandığı için macOS'un verdiği izinler yeniden derlemede korunur. Anahtar zinciri silinirse bir sonraki derlemede yeni bir sertifika oluşturulur.
 

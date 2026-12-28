@@ -97,7 +97,8 @@ struct IslandView: View {
     }
 
     private var details: some View {
-        Details(music: music, isActive: isExpanded, progressColor: prefs.tintProgress ? accent : .white)
+        Details(music: music, isActive: isExpanded, progressColor: prefs.tintProgress ? accent : .white,
+                showsVolume: model.showsVolume(prefs))
             .padding(.horizontal, 32)
             .padding(.top, model.notch.height + 8)
             .frame(width: model.expandedWidth(prefs))
@@ -123,8 +124,10 @@ struct IslandView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.5))
             HStack(spacing: 8) {
-                IdleAction(symbol: "arrow.down.circle", title: "Bağlantıdan İndir") {
-                    DownloadManager.shared.showInput()
+                if prefs.downloadButton {
+                    IdleAction(symbol: "arrow.down.circle", title: "Bağlantıdan İndir") {
+                        DownloadManager.shared.showInput()
+                    }
                 }
                 IdleAction(symbol: "gearshape", title: "Ayarlar") {
                     AppDelegate.shared.showSettings()
@@ -211,6 +214,8 @@ struct IslandView: View {
         let isShelf = model.phase == .shelf
         let isDownloads = model.phase == .downloads
         let hasMusic = prefs.musicEnabled && music.state != nil
+        // Düğme kapalıyken de kısayolla başlatılan indirmeye buradan dönülebilsin.
+        let showsDownloads = prefs.downloadButton || isDownloads || downloads.activeCount > 0
         let showsTrash = isShelf && !shelf.items.isEmpty
         let showsClear = isDownloads && downloads.hasFinishedItems
         // Çentiğin bir yanındaki boşluk. Dış kenardaki içbükey köşe (`topRadius`) görünmez;
@@ -223,15 +228,17 @@ struct IslandView: View {
             HStack(spacing: 6) {
                 if hasMusic {
                     HeaderButton(symbol: "music.note", label: "Müzik", isSelected: model.phase == .expanded,
-                                 width: max(30, (width - 6) / 2)) {
+                                 width: showsDownloads ? max(30, (width - 6) / 2) : width) {
                         model.onSwitch(.expanded)
                     }
                     .transition(.blurReplace)
                 }
-                HeaderButton(symbol: downloads.activeCount > 0 ? "arrow.down.circle.fill" : "arrow.down.circle",
-                             label: "İndirmeler", count: isDownloads || downloads.activeCount == 0 ? nil : downloads.activeCount,
-                             isSelected: isDownloads, width: hasMusic ? max(30, (width - 6) / 2) : width) {
-                    model.onSwitch(.downloads)
+                if showsDownloads {
+                    HeaderButton(symbol: downloads.activeCount > 0 ? "arrow.down.circle.fill" : "arrow.down.circle",
+                                 label: "İndirmeler", count: isDownloads || downloads.activeCount == 0 ? nil : downloads.activeCount,
+                                 isSelected: isDownloads, width: hasMusic ? max(30, (width - 6) / 2) : width) {
+                        model.onSwitch(.downloads)
+                    }
                 }
             }
             .frame(width: side)
@@ -278,7 +285,7 @@ struct IslandView: View {
     private var stroke: some View {
         let battery = model.phase == .airPods && prefs.batteryStroke ? model.airPods?.buds : nil
         let color = battery.map(BatteryGauge.color) ?? (prefs.strokeUsesArtwork ? music.tint : .white)
-        let opacity = model.phase == .hidden ? 0 : battery != nil ? 0.9 : prefs.stroke ? prefs.strokeOpacity : 0
+        let opacity = model.phase == .hidden || model.phase == .resting ? 0 : battery != nil ? 0.9 : prefs.stroke ? prefs.strokeOpacity : 0
         // Dış yarısı kırpıldığı için görünen kalınlık 1,5 puandır.
         return NotchShape(topRadius: metrics.topRadius, bottomRadius: metrics.bottomRadius, isOpen: true)
             .stroke(color.opacity(opacity), lineWidth: 3)
@@ -349,6 +356,7 @@ private struct Details: View {
     @ObservedObject var music: NowPlaying
     var isActive: Bool
     var progressColor: Color
+    var showsVolume: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -379,6 +387,12 @@ private struct Details: View {
                 ControlButton(symbol: "forward.fill", size: 19, label: "Sonraki parça", action: music.next)
             }
             .padding(.top, 6)
+
+            if showsVolume {
+                VolumeRow(color: progressColor)
+                    .padding(.top, VolumeRow.height - 16)
+                    .transition(.opacity)
+            }
         }
     }
 }
@@ -414,29 +428,82 @@ private struct ProgressRow: View {
     }
 
     private func bar(fraction: Double, duration: TimeInterval) -> some View {
+        CapsuleSlider(fraction: fraction, color: color, isDragging: dragFraction != nil) { value in
+            guard duration > 0 else { return }
+            withAnimation(Motion.hover) { dragFraction = value }
+        } onEnd: {
+            if let dragFraction { music.seek(to: dragFraction * duration) }
+            withAnimation(Motion.hover) { dragFraction = nil }
+        }
+    }
+}
+
+/// Konum ve ses düzeyi için ortak, sürüklenebilir ince çubuk.
+private struct CapsuleSlider: View {
+    var fraction: Double
+    var color: Color
+    var isDragging: Bool
+    var onDrag: (Double) -> Void
+    var onEnd: () -> Void
+
+    var body: some View {
         GeometryReader { geo in
-            let height: CGFloat = dragFraction == nil ? 5 : 8
             Capsule().fill(.white.opacity(0.22))
                 .overlay(alignment: .leading) {
-                    Rectangle().fill(color.opacity(dragFraction == nil ? 0.8 : 1))
+                    Rectangle().fill(color.opacity(isDragging ? 1 : 0.8))
                         .frame(width: geo.size.width * min(max(fraction, 0), 1))
                 }
                 .clipShape(Capsule())
-                .frame(height: height)
+                .frame(height: isDragging ? 8 : 5)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        guard duration > 0 else { return }
-                        withAnimation(Motion.hover) {
-                            dragFraction = min(max(value.location.x / geo.size.width, 0), 1)
-                        }
-                    }
-                    .onEnded { _ in
-                        if let dragFraction { music.seek(to: dragFraction * duration) }
-                        withAnimation(Motion.hover) { dragFraction = nil }
-                    })
+                    .onChanged { onDrag(min(max($0.location.x / geo.size.width, 0), 1)) }
+                    .onEnded { _ in onEnd() })
         }
+    }
+}
+
+/// Mac'in ses düzeyi: çubuk sürüklenir, soldaki simge sesi kapatıp açar.
+struct VolumeRow: View {
+    /// Büyük görünüme eklediği yükseklik.
+    static let height: CGFloat = 24
+
+    @ObservedObject private var volume = SystemVolume.shared
+    var color: Color
+    @State private var isDragging = false
+
+    private var level: Double { volume.isMuted ? 0 : volume.level ?? 0 }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button { volume.toggleMute() } label: {
+                Image(systemName: level == 0 ? "speaker.slash.fill" : "speaker.fill")
+                    .frame(width: 40, height: 16, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(volume.isMuted ? "Sesi aç" : "Sesi kapat")
+            .accessibilityLabel(volume.isMuted ? "Sesi aç" : "Sesi kapat")
+            CapsuleSlider(fraction: level, color: color, isDragging: isDragging) { value in
+                withAnimation(Motion.hover) { isDragging = true }
+                volume.set(value)
+            } onEnd: {
+                withAnimation(Motion.hover) { isDragging = false }
+            }
+            .accessibilityElement()
+            .accessibilityLabel("Ses düzeyi")
+            .accessibilityValue("%\(Int((level * 100).rounded()))")
+            .accessibilityAdjustableAction { volume.set(level + ($0 == .increment ? 0.1 : -0.1)) }
+            Image(systemName: "speaker.wave.3.fill")
+                .frame(width: 40, alignment: .trailing)
+        }
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(.white.opacity(0.5))
+        .frame(height: 16)
+        .opacity(volume.level == nil ? 0.35 : 1)
+        .disabled(volume.level == nil)
+        .help(volume.level == nil ? "Bu ses çıkışının düzeyi Mac'ten ayarlanamıyor" : "")
     }
 }
 

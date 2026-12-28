@@ -49,6 +49,19 @@ final class IslandController {
             .sink { [weak self] _ in self?.refresh() }
             .store(in: &subscriptions)
 
+        music.$source
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refresh() }
+            .store(in: &subscriptions)
+
+        music.$state
+            .map { $0 != nil }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] has in withAnimation(Motion.expand) { self?.model.hasMusic = has } }
+            .store(in: &subscriptions)
+
         prefs.objectWillChange
             .receive(on: RunLoop.main) // değişiklik yazıldıktan sonra
             .sink { [weak self] _ in self?.music.sourcesChanged(); self?.refresh() }
@@ -128,6 +141,8 @@ final class IslandController {
 
     private var isAllowed: Bool { notchScreen != nil && !(prefs.hideInFullScreen && isFullScreen) }
     private var canShowMusic: Bool { isAllowed && prefs.musicEnabled && music.state != nil }
+    /// Çalan şey çentiğin iki yanında sürekli gösterilsin mi; değilse yalnızca adaya girince görünür.
+    private var canShowBeside: Bool { canShowMusic && prefs.showsBeside(music.source) }
 
     /// Gösterilecek müzik yokken adanın hâli.
     private var idlePhase: IslandPhase {
@@ -135,6 +150,8 @@ final class IslandController {
         if isAllowed && prefs.shelfEnabled && prefs.shelfIcon && !(shelf.items.isEmpty && shelf.pending.isEmpty) {
             return .shelfCompact
         }
+        // TikTok, Instagram gibi yanlarda gösterilmeyen bir ses varken ada çentiğe çekilir.
+        if canShowMusic, !canShowBeside { return .resting }
         // Kullanıcı isterse ada boşken de çentikte kalır; aksi hâlde tamamen gizlenir.
         return isAllowed && prefs.alwaysVisible ? .compact : .hidden
     }
@@ -147,10 +164,10 @@ final class IslandController {
         let phase = presenting ?? model.phase
         if phase == .shelf, prefs.shelfEnabled { return }
         if phase == .downloads { return }
-        // Boş adada açılan geniş görünüm, imleç ayrılana kadar açık kalsın.
-        if phase == .expanded, !canShowMusic { return }
+        // Yanlarda gösterilen bir müzik yokken açılan geniş görünüm, imleç ayrılana kadar açık kalsın.
+        if phase == .expanded, !canShowBeside { return }
 
-        if canShowMusic {
+        if canShowBeside {
             if music.isPlaying {
                 hideTask?.cancel()
                 hideTask = nil
@@ -291,7 +308,7 @@ final class IslandController {
 
     private func finishAirPods() {
         airPodsTask = nil
-        go(to: canShowMusic && (music.isPlaying || prefs.keepWhenPaused) ? .compact : idlePhase)
+        go(to: canShowBeside && (music.isPlaying || prefs.keepWhenPaused) ? .compact : idlePhase)
     }
 
     // MARK: Dosya sürükleme
@@ -367,7 +384,7 @@ final class IslandController {
     private var isMouseInside: Bool {
         guard let screen = notchScreen else { return false }
         let size = model.metrics(prefs).size
-        let slack: CGFloat = model.isOpen ? 8 : 0
+        let slack: CGFloat = model.isOpen ? 8 : model.phase == .resting ? 4 : 0
         // Üst kenarda imleç tam maxY değerine ulaşır; +1 onu da içeri alır.
         let rect = CGRect(x: screen.frame.midX - size.width / 2 - slack, y: screen.frame.maxY - size.height - slack,
                           width: size.width + slack * 2, height: size.height + slack + 1)
@@ -408,7 +425,7 @@ final class IslandController {
     }
 
     private func mouseMoved() {
-        guard model.isShowingMusic || model.phase == .shelfCompact || model.phase == .downloadCompact, exitTimer == nil, isMouseInside else { return }
+        guard model.isShowingMusic || model.phase == .resting || model.phase == .shelfCompact || model.phase == .downloadCompact, exitTimer == nil, isMouseInside else { return }
         mouseEntered()
     }
 
@@ -445,7 +462,7 @@ final class IslandController {
     /// Rafta dosya varsa önce raf açılır; müziğe soldaki düğmeyle geçilir.
     private func expand() {
         switch model.phase {
-        case .compact:
+        case .compact, .resting:
             if prefs.shelfEnabled && !shelf.items.isEmpty {
                 open(.shelf)
             } else if music.state != nil {
@@ -485,7 +502,7 @@ final class IslandController {
     private func mouseExited() {
         let wasOpen = model.isOpen || presenting == .shelf || presenting == .downloads
         // Büyük müzik görünümü, müzik duraklamış olsa da önce küçülür; gizlenmeye `refresh` karar verir.
-        let keepsMusic = canShowMusic && (music.isPlaying || prefs.keepWhenPaused || model.phase == .expanded)
+        let keepsMusic = canShowBeside && (music.isPlaying || prefs.keepWhenPaused || model.phase == .expanded)
         let device = pendingAirPods
         stopHover()
         model.dropZone = nil

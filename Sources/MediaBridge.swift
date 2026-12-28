@@ -14,6 +14,7 @@ final class MediaBridge {
 
     private(set) var artwork: NSImage?
     private(set) var sourceBundleID: String?
+    private(set) var album = ""
     private var state: PlayerState?
     private var process: Process?
     private var input: FileHandle?
@@ -112,6 +113,7 @@ final class MediaBridge {
             return update(nil)
         }
         sourceBundleID = bundle
+        album = string("album")
         let appName = bundle.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
             .map { FileManager.default.displayName(atPath: $0.path(percentEncoded: false)).replacingOccurrences(of: ".app", with: "") }
             ?? ""

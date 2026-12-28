@@ -34,6 +34,13 @@ final class Preferences: ObservableObject {
     @Stored("appleMusicEnabled") var appleMusicEnabled = true
     /// YouTube ve tarayıcılar, QuickTime, Podcast'ler…
     @Stored("systemMediaEnabled") var systemMediaEnabled = true
+    // Çalarken çentiğin iki yanında açılan kaynaklar; ötekiler yalnızca adanın üzerine gelince görünür.
+    @Stored("spotifyBeside") var spotifyBeside = true
+    @Stored("youTubeBeside") var youTubeBeside = true
+    @Stored("appleMusicBeside") var appleMusicBeside = false
+    @Stored("otherBeside") var otherBeside = false
+    /// Büyük müzik görünümündeki ses düzeyi çubuğu.
+    @Stored("volumeControl") var volumeControl = true
     @Stored("keepWhenPaused") var keepWhenPaused = false
     @Stored("pauseDelay") var pauseDelay = 1.5
     @Stored("accessory") var accessory = CompactAccessory.bars
@@ -65,6 +72,8 @@ final class Preferences: ObservableObject {
     @Stored("downloadCookies") var downloadCookies = CookieBrowser.none
     @Stored("downloadsToShelf") var downloadsToShelf = true
     @Stored("downloadHotKey") var downloadHotKey = true
+    /// Adaya girince çıkan indirme düğmesi.
+    @Stored("downloadButton") var downloadButton = true
 
     var downloadDirectory: URL {
         downloadFolder.isEmpty ? .downloadsDirectory : URL(filePath: downloadFolder, directoryHint: .isDirectory)
@@ -85,6 +94,16 @@ final class Preferences: ObservableObject {
         case .spotify: spotifyEnabled
         case .appleMusic: appleMusicEnabled
         case .system: systemMediaEnabled
+        }
+    }
+
+    func showsBeside(_ source: MediaSource?) -> Bool {
+        switch source {
+        case .spotify: spotifyBeside
+        case .appleMusic: appleMusicBeside
+        case .youTube: youTubeBeside
+        case .other: otherBeside
+        case nil: false
         }
     }
 

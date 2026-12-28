@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import Combine
+import CryptoKit
 
 // MARK: - Seçenekler
 
@@ -264,6 +265,21 @@ final class DownloadManager: ObservableObject {
     private var announceTask: Task<Void, Never>?
     private var subscriptions: [UUID: AnyCancellable] = [:]
 
+    /// Uzun bir Spotify listesi onlarca yt-dlp'yi birden açıp hepsini yavaşlatmasın.
+    private static let maxRunning = 3
+    private var running = 0
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    private func acquireSlot() async {
+        if running < Self.maxRunning { running += 1; return }
+        // Yer, `releaseSlot` tarafından doğrudan sıradakine devredilir.
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    private func releaseSlot() {
+        if waiting.isEmpty { running -= 1 } else { waiting.removeFirst().resume() }
+    }
+
     /// Etkin indirmelerin ortalama ilerlemesi.
     var overallProgress: Double? {
         let values = items.filter(\.status.isActive).compactMap(\.progress)
@@ -406,7 +422,8 @@ final class DownloadManager: ObservableObject {
         } catch {
             return finish(item, error: "yt-dlp kurulamadı: \(error.localizedDescription)")
         }
-        guard item.status == .starting else { return } // bu arada iptal edildi
+        await acquireSlot()
+        guard item.status == .starting else { return releaseSlot() } // bu arada iptal edildi
 
         do {
             item.process = try ProcessRunner.stream(executable, arguments(for: item, target: target), environment: tools.environment,
@@ -415,10 +432,12 @@ final class DownloadManager: ObservableObject {
                                                         self?.handle(line, for: item)
                                                     },
                                                     onExit: { [weak self, weak item] status in
+                                                        self?.releaseSlot()
                                                         guard let item else { return }
                                                         self?.exited(item, status: status)
                                                     })
         } catch {
+            releaseSlot()
             finish(item, error: error.localizedDescription)
         }
     }
@@ -428,6 +447,8 @@ final class DownloadManager: ObservableObject {
             .replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: "-") ?? "%(title).120B"
         var args = [
+            // X, TikTok gibi parçalı yayınlarda aynı anda birkaç parça iner.
+            "--concurrent-fragments", "4",
             "--no-playlist", "--newline", "--progress", "--no-simulate", "--no-colors", "--no-mtime",
             "-P", prefs.downloadDirectory.path(percentEncoded: false),
             "-o", "\(outputTitle) [%(id)s].%(ext)s",
@@ -547,6 +568,10 @@ final class DownloadManager: ObservableObject {
 // MARK: - Araçlar
 
 /// yt-dlp, ffmpeg ve deno'yu bulur; yt-dlp yoksa resmî sürümünü uygulamanın klasörüne indirir.
+///
+/// Tek dosyalık `yt-dlp_macos` her çalıştığında kendini geçici klasöre açar ve macOS onu yeniden
+/// denetler; bu, her indirmeye yaklaşık 15 saniye ekliyordu. Klasör sürümü (`yt-dlp_macos.zip`)
+/// yarım saniyenin altında açılır ama `-U` ile güncellenemez; güncellemeyi burası yapar.
 @MainActor
 final class DownloadTools: ObservableObject {
     static let shared = DownloadTools()
@@ -565,11 +590,29 @@ final class DownloadTools: ObservableObject {
     static let folder = URL.applicationSupportDirectory
         .appending(path: Bundle.main.infoDictionary?["CFBundleName"] as? String ?? "DynamicNotchly")
         .appending(path: "bin", directoryHint: .isDirectory)
-    private static var managedYtDlp: URL { folder.appending(path: "yt-dlp") }
+    /// Eski sürümlerin indirdiği, yavaş açılan tek dosya. Klasör sürümü kurulunca silinir.
+    private static var legacyYtDlp: URL { folder.appending(path: "yt-dlp") }
+    private static let bundlePrefix = "yt-dlp-"
     private static let searchPaths = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
-    private static let releaseURL = URL(string: "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos")!
+    private static let latestURL = URL(string: "https://github.com/yt-dlp/yt-dlp/releases/latest")!
+    private static let assetName = "yt-dlp_macos.zip"
 
-    init() { refresh() }
+    init() {
+        // Açılışta süren indirme yoktur; eski sürümler güvenle silinebilir.
+        Self.installedBundles.dropLast().forEach { try? FileManager.default.removeItem(at: $0) }
+        refresh() // sürüm sorgusu yt-dlp'yi ısıtır: macOS'un uzun süren ilk denetimi indirmeye kalmaz
+    }
+
+    /// Kurulu klasör sürümleri, eskiden yeniye. Her sürüm ayrı klasördedir ki güncelleme süren indirmeyi bozmasın.
+    private static var installedBundles: [URL] {
+        let all = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return all.filter { $0.lastPathComponent.hasPrefix(bundlePrefix) && isExecutable(executable(in: $0)) }
+            .sorted { $0.lastPathComponent.compare($1.lastPathComponent, options: .numeric) == .orderedAscending }
+    }
+    private static func executable(in bundle: URL) -> URL { bundle.appending(path: "yt-dlp_macos") }
+    private static func isExecutable(_ url: URL) -> Bool {
+        FileManager.default.isExecutableFile(atPath: url.path(percentEncoded: false))
+    }
 
     /// Arayüz uygulamaları kullanıcının kabuk PATH'ini almaz; Homebrew klasörleri elle eklenir.
     var environment: [String: String] {
@@ -581,8 +624,8 @@ final class DownloadTools: ObservableObject {
     }
 
     func refresh() {
-        let managed = Self.managedYtDlp
-        ytDlp = FileManager.default.isExecutableFile(atPath: managed.path(percentEncoded: false)) ? managed : Self.find("yt-dlp")
+        ytDlp = Self.installedBundles.last.map(Self.executable)
+            ?? (Self.isExecutable(Self.legacyYtDlp) ? Self.legacyYtDlp : Self.find("yt-dlp"))
         ffmpeg = Self.find("ffmpeg")
         deno = Self.find("deno")
         brew = Self.find("brew")
@@ -600,7 +643,7 @@ final class DownloadTools: ObservableObject {
         ytDlpVersion = result?.output.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    var isManaged: Bool { ytDlp == Self.managedYtDlp }
+    var isManaged: Bool { ytDlp?.path(percentEncoded: false).hasPrefix(Self.folder.path(percentEncoded: false)) ?? false }
 
     /// İlk indirmede kendiliğinden kurar; aynı anda gelen indirmeler aynı kurulumu bekler.
     func ensureYtDlp() async throws -> URL {
@@ -615,20 +658,62 @@ final class DownloadTools: ObservableObject {
     private func downloadYtDlp() async throws -> URL {
         activity = "yt-dlp indiriliyor…"
         defer { activity = nil }
-        let (temp, response) = try await URLSession.shared.download(from: Self.releaseURL)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw NSError(domain: "DynamicNotchly", code: 1, userInfo: [NSLocalizedDescriptionKey: "GitHub'dan indirilemedi."])
-        }
-        try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-        let target = Self.managedYtDlp
-        try? FileManager.default.removeItem(at: target)
-        try FileManager.default.moveItem(at: temp, to: target)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path(percentEncoded: false))
+        let target = try await Self.installBundle(version: Self.latestVersion())
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "ytDlpUpdated")
+        // İlk çalıştırma macOS denetimi yüzünden uzun sürer; indirmeyi değil burayı bekletsin.
+        activity = "yt-dlp hazırlanıyor…"
+        _ = try? await ProcessRunner.run(target, ["--version"], environment: environment)
+        try? FileManager.default.removeItem(at: Self.legacyYtDlp)
         ytDlp = target
         lastMessage = "yt-dlp kuruldu."
         await loadVersion()
         return target
+    }
+
+    private static func failure(_ message: String) -> NSError {
+        NSError(domain: "DynamicNotchly", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
+    /// GitHub, `releases/latest` adresini `releases/tag/<sürüm>` adresine yönlendirir.
+    private static func latestVersion() async throws -> String {
+        var request = URLRequest(url: latestURL)
+        request.httpMethod = "HEAD"
+        let (_, response) = try await URLSession.shared.data(for: request)
+        guard let version = response.url?.lastPathComponent, version.first?.isNumber == true,
+              version.allSatisfy({ $0.isNumber || $0 == "." }) else { throw failure("Son sürüm öğrenilemedi.") }
+        return version
+    }
+
+    /// Sürümü indirir, özetini doğrular ve kendi klasörüne açar.
+    private nonisolated static func installBundle(version: String) async throws -> URL {
+        let files = FileManager.default
+        let base = URL(string: "https://github.com/yt-dlp/yt-dlp/releases/download/\(version)")!
+        let (folder, prefix, asset) = await (Self.folder, Self.bundlePrefix, Self.assetName)
+        let target = folder.appending(path: prefix + version, directoryHint: .isDirectory)
+        let installed = await executable(in: target)
+        if await isExecutable(installed) { return installed } // süren indirmenin klasörüne dokunma
+        async let sums = URLSession.shared.data(from: base.appending(path: "SHA2-256SUMS"))
+        let (archive, response) = try await URLSession.shared.download(from: base.appending(path: asset))
+        defer { try? files.removeItem(at: archive) }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw await failure("GitHub'dan indirilemedi.") }
+
+        let lines = String(decoding: try await sums.0, as: UTF8.self).split(separator: "\n")
+        let expected = lines.first { $0.hasSuffix(" " + asset) }?.prefix { $0 != " " }
+        let digest = SHA256.hash(data: try Data(contentsOf: archive, options: .mappedIfSafe))
+            .map { String(format: "%02x", $0) }.joined()
+        guard let expected, digest == String(expected) else { throw await failure("İndirilen dosya doğrulanamadı.") }
+
+        // Yarım kalan kurulum geçerli sayılmasın: önce ayrı yere aç, sonra tek adımda yerine koy.
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let staging = folder.appending(path: "staging-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? files.removeItem(at: staging) }
+        let unzip = try await ProcessRunner.run(URL(filePath: "/usr/bin/ditto"),
+                                                ["-x", "-k", archive.path(percentEncoded: false), staging.path(percentEncoded: false)],
+                                                environment: [:])
+        guard unzip.status == 0, await isExecutable(executable(in: staging)) else { throw await failure("Arşiv açılamadı.") }
+        try? files.removeItem(at: target)
+        try files.moveItem(at: staging, to: target)
+        return installed
     }
 
     func install() {
@@ -644,19 +729,24 @@ final class DownloadTools: ObservableObject {
             if force { lastMessage = "yt-dlp Homebrew ile kurulmuş; Terminal'de `brew upgrade yt-dlp` ile güncelle." }
             return
         }
+        let isLegacy = ytDlp == Self.legacyYtDlp
         let last = UserDefaults.standard.double(forKey: "ytDlpUpdated")
-        guard force || Date().timeIntervalSince1970 - last > 24 * 60 * 60 else { return }
+        guard force || isLegacy || Date().timeIntervalSince1970 - last > 24 * 60 * 60 else { return }
         activity = "yt-dlp güncelleniyor…"
         Task {
-            let result = try? await ProcessRunner.run(ytDlp, ["-U"], environment: environment)
-            activity = nil
-            if result?.status == 0 {
-                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "ytDlpUpdated")
-                let old = ytDlpVersion
-                await loadVersion()
-                if force { lastMessage = old == ytDlpVersion ? "yt-dlp zaten güncel." : "yt-dlp güncellendi." }
-            } else if force {
-                lastMessage = "Güncellenemedi."
+            defer { activity = nil }
+            do {
+                let latest = try await Self.latestVersion()
+                if !isLegacy, latest == ytDlpVersion {
+                    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "ytDlpUpdated")
+                    if force { lastMessage = "yt-dlp zaten güncel." }
+                    return
+                }
+                _ = try await downloadYtDlp()
+                lastMessage = "yt-dlp güncellendi."
+            } catch {
+                NSLog("yt-dlp update failed: %@", error.localizedDescription)
+                if force { lastMessage = "Güncellenemedi: \(error.localizedDescription)" }
             }
         }
     }

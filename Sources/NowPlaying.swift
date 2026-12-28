@@ -6,6 +6,8 @@ import SwiftUI
 final class NowPlaying: ObservableObject {
     @Published private(set) var player: Player?
     @Published private(set) var state: PlayerState?
+    /// Tarayıcıda hangi sitenin çaldığı anlaşılana kadar `.other`.
+    @Published private(set) var source: MediaSource?
     @Published private(set) var artwork: NSImage?
     @Published private(set) var tint: Color = .white
 
@@ -13,6 +15,9 @@ final class NowPlaying: ObservableObject {
 
     private var states: [Player: PlayerState] = [:]
     private var artworkTask: Task<Void, Never>?
+    private var sourceTask: Task<Void, Never>?
+    /// `source`un hangi içerik için bulunduğu; aynı içerik yeniden sorulmaz.
+    private var sourceKey: [String] = []
 
     func start() {
         MediaBridge.shared.onChange = { [weak self] in self?.update($0, for: .system) }
@@ -82,6 +87,34 @@ final class NowPlaying: ObservableObject {
         player = chosen
         state = next
         if trackChanged { loadArtwork() }
+        updateSource()
+    }
+
+    private func updateSource() {
+        let prefs = Preferences.shared
+        let track = state?.track
+        // Ayarda YouTube ötekilerle aynıysa ayırt etmeye, dolayısıyla tarayıcı iznine gerek yok.
+        let asksBrowser = player == .system && prefs.youTubeBeside != prefs.otherBeside
+        let bundle = player == .system ? MediaBridge.shared.sourceBundleID ?? "" : player?.bundleID ?? ""
+        let key = track.map { [bundle, $0.title, $0.artist, "\(asksBrowser)"] } ?? []
+        guard key != sourceKey else { return }
+        let isSameApp = key.first == sourceKey.first
+        sourceKey = key
+        sourceTask?.cancel()
+        switch player {
+        case nil: source = nil
+        case .spotify: source = .spotify
+        case .appleMusic: source = .appleMusic
+        case .system:
+            // Aynı tarayıcıda sıradaki videoya geçerken ada kapanıp açılmasın: yanıt gelene kadar eskisi kalır.
+            if !isSameApp || source == nil || !asksBrowser { source = .other }
+            guard asksBrowser, let track else { return }
+            sourceTask = Task {
+                let found = await BrowserTabs.source(of: track.title, album: MediaBridge.shared.album, bundleID: bundle)
+                guard !Task.isCancelled else { return }
+                source = found
+            }
+        }
     }
 
     private func loadArtwork() {

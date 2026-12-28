@@ -104,12 +104,24 @@ struct SettingsView: View {
             }
             .disabled(!prefs.musicEnabled)
         }
+        Section {
+            Toggle("Spotify", isOn: $prefs.spotifyBeside).disabled(!prefs.spotifyEnabled)
+            Toggle("YouTube", isOn: $prefs.youTubeBeside).disabled(!prefs.systemMediaEnabled)
+            Toggle("Apple Music", isOn: $prefs.appleMusicBeside).disabled(!prefs.appleMusicEnabled)
+            Toggle("Diğerleri (TikTok, Instagram, QuickTime…)", isOn: $prefs.otherBeside).disabled(!prefs.systemMediaEnabled)
+        } header: {
+            Text("Çalarken çentiğin yanlarında göster")
+        } footer: {
+            Text("Kapalı olanlar çalarken ada, her zaman görünsün seçili olsa da çentiğe çekilir; yalnızca üzerine gelince açılır. YouTube'u öteki sitelerden ayırmak için tarayıcının sekme başlıklarına bakılır; macOS bunun için bir kez izin sorar. Safari ve Chrome tabanlı tarayıcılarda çalışır, Firefox \"Diğerleri\" sayılır.")
+        }
+        .disabled(!prefs.musicEnabled)
         Section("Duraklatınca") {
             Toggle("Ada açık kalsın", isOn: $prefs.keepWhenPaused)
             ValueSlider(title: "Kapanmadan önce bekle", value: $prefs.pauseDelay, range: 0.5...30, step: 0.5, unit: .seconds)
                 .disabled(prefs.keepWhenPaused)
         }
         Section("Oynatıcı") {
+            Toggle("Ses düzeyi çubuğunu göster", isOn: $prefs.volumeControl)
             Picker("Küçük hâlde sağ taraf", selection: $prefs.accessory) {
                 ForEach(CompactAccessory.allCases) { Text($0.title).tag($0) }
             }
@@ -278,6 +290,7 @@ private struct IslandPreview: View {
         let model = IslandModel()
         model.airPods = .sample
         model.hasDownloads = true
+        model.hasMusic = true
         return model
     }()
     @StateObject private var music = NowPlaying.sample()
@@ -289,7 +302,7 @@ private struct IslandPreview: View {
     var body: some View {
         IslandView(model: model, music: music, shelf: page == .shelf ? shelf : emptyShelf, prefs: prefs, downloads: downloads)
             .allowsHitTesting(false)
-            .frame(height: 216)
+            .frame(height: 232)
             .background {
                 LinearGradient(colors: [Color(red: 0.36, green: 0.45, blue: 0.78), Color(red: 0.78, green: 0.56, blue: 0.68)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -335,6 +348,7 @@ private struct DownloadSettings: View {
             LabeledContent("Bir bağlantıyı indir") {
                 Button("Bağlantıdan İndir…") { DownloadManager.shared.showInput() }
             }
+            Toggle("Adaya girince indirme düğmesini göster", isOn: $prefs.downloadButton)
             Toggle("\(GlobalHotKey.shortcut) ile bağlantı kutusunu aç", isOn: $prefs.downloadHotKey)
         } footer: {
             Text("Bağlantıyı kopyala, \(GlobalHotKey.shortcut) tuşlarına bas; ada, kutuda panodaki bağlantıyla açılır, Return ile iner. İlerleme çentikte görünür. Adaya sağ tıklayarak ya da büyük hâldeki indirme düğmesiyle de açabilirsin.")

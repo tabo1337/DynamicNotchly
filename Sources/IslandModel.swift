@@ -1,6 +1,7 @@
 import SwiftUI
 
-enum IslandPhase { case hidden, compact, expanded, airPods, shelfCompact, shelf, downloadCompact, downloads }
+/// `resting`: ada çentikle aynı boyda, görünmez bekler; imleç gelince açılır.
+enum IslandPhase { case hidden, resting, compact, expanded, airPods, shelfCompact, shelf, downloadCompact, downloads }
 
 /// Sürüklenen dosyanın bırakılabileceği yerler.
 enum DropZone { case shelf, airDrop }
@@ -9,6 +10,8 @@ enum DropZone { case shelf, airDrop }
 final class IslandModel: ObservableObject {
     /// İndirme listesi boşken ada yalnızca bağlantı kutusu kadar açılır.
     @Published var hasDownloads = false
+    /// Ses düzeyi çubuğu yalnızca çalan bir şey varken yer kaplar.
+    @Published var hasMusic = false
     @Published var phase: IslandPhase = .hidden
     /// İmleç adanın üstüne geldiği an, genişlemeden hemen önceki küçük "nefes".
     @Published var isHovering = false
@@ -41,12 +44,17 @@ final class IslandModel: ObservableObject {
 
     func expandedWidth(_ prefs: Preferences) -> CGFloat { max(prefs.expandedWidth, notch.width + 160) }
 
+    func showsVolume(_ prefs: Preferences) -> Bool { hasMusic && prefs.volumeControl }
+
     func metrics(_ prefs: Preferences) -> Metrics {
         let compact = CGSize(width: notch.width + 84 + prefs.extraWidth, height: notch.height + prefs.extraHeight)
         switch phase {
         case .hidden:
             // Fiziksel çentikle birebir aynı: görünmez.
             return Metrics(size: notch, topRadius: 0, bottomRadius: 9)
+        case .resting:
+            return Metrics(size: CGSize(width: notch.width + (isHovering ? 10 : 0), height: notch.height + (isHovering ? 4 : 0)),
+                           topRadius: isHovering ? 6 : 0, bottomRadius: isHovering ? 14 : 9)
         case .airPods where prefs.airPodsStyle == .detailed:
             return Metrics(size: CGSize(width: max(360, notch.width + 150), height: notch.height + 74),
                            topRadius: 12, bottomRadius: 30)
@@ -54,7 +62,7 @@ final class IslandModel: ObservableObject {
             return Metrics(size: CGSize(width: compact.width + (isHovering ? 10 : 0), height: compact.height + (isHovering ? 4 : 0)),
                            topRadius: 6, bottomRadius: isHovering ? 14 : 12)
         case .expanded:
-            return Metrics(size: CGSize(width: expandedWidth(prefs), height: notch.height + 156),
+            return Metrics(size: CGSize(width: expandedWidth(prefs), height: notch.height + 156 + (showsVolume(prefs) ? VolumeRow.height : 0)),
                            topRadius: 14, bottomRadius: 34)
         case .shelf:
             return Metrics(size: CGSize(width: expandedWidth(prefs), height: notch.height + ShelfLayout.height),
